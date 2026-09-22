@@ -9,7 +9,7 @@
     <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js">
     </script>
     <style>
-        /* ===== 完整样式（同之前，保持简约） ===== */
+        /* ===== 完整样式（与您之前确认可用的版本完全一致） ===== */
         * {
             margin: 0;
             padding: 0;
@@ -116,7 +116,7 @@
             padding: 40px 20px;
             color: #94a3b8;
         }
-        /* ===== 登录页 ===== */
+        /* 登录页 */
         #loginPage {
             min-height: 100vh;
             display: flex;
@@ -187,7 +187,7 @@
             font-weight: 700;
             letter-spacing: -0.5px;
         }
-        /* ===== 仪表板 ===== */
+        /* 仪表板 */
         #dashboardPage {
             min-height: 100vh;
             display: flex;
@@ -455,7 +455,7 @@
         .modal {
             background: #fff;
             border-radius: 8px;
-            max-width: 560px;
+            max-width: 700px;
             width: 100%;
             padding: 28px 32px;
             max-height: 90vh;
@@ -727,7 +727,7 @@
             <form id="loginForm" autocomplete="off">
                 <div class="form-group">
                     <label for="username">账号</label>
-                    <input type="text" id="username" value="supplier1" />
+                    <input type="text" id="username" autocomplete="off" />
                 </div>
                 <div class="form-group">
                     <label for="password">密码</label>
@@ -814,10 +814,8 @@
         const modalContainer = document.getElementById('modalContainer');
 
         // ============================================================
-        // 数据操作函数
+        // 数据操作函数（与之前保持一致）
         // ============================================================
-
-        // ---- 产品 ----
         async function getProducts() {
             const { data, error } = await supabaseClient.from('products').select('*');
             if (error) { console.error(error); return []; }
@@ -846,7 +844,6 @@
             if (error) throw error;
         }
 
-        // ---- 订单 ----
         async function getOrders() {
             const { data, error } = await supabaseClient.from('orders').select('*');
             if (error) { console.error(error); return []; }
@@ -859,7 +856,6 @@
             return orderData;
         }
 
-        // ---- 备料计划 ----
         async function getStockPlans(supplier) {
             const { data, error } = await supabaseClient
                 .from('stock_plans')
@@ -869,7 +865,6 @@
             return data || [];
         }
 
-        // 批量更新备料计划
         async function batchUpdateStockPlans(supplier, planMap) {
             const existing = await getStockPlans(supplier);
             const existingMap = {};
@@ -915,7 +910,6 @@
             }
         }
 
-        // ---- 订单匹配备料计划（客户下单时调用） ----
         async function matchStockPlan(orderItems, customer, supplier, deliveryDate, note, forecastOrderId) {
             const plans = await getStockPlans(supplier);
             const planMap = {};
@@ -934,29 +928,28 @@
                     planMap[code] = planQty - consume;
                     planItems.push({
                         productCode: code,
-                        productShort: item.shortName,
-                        productFull: item.fullName,
+                        productShort: item.shortName || '',
+                        productFull: item.fullName || '',
                         quantity: consume
                     });
                     if (orderQty > consume) {
                         extraItems.push({
                             productCode: code,
-                            productShort: item.shortName,
-                            productFull: item.fullName,
+                            productShort: item.shortName || '',
+                            productFull: item.fullName || '',
                             quantity: orderQty - consume
                         });
                     }
                 } else {
                     extraItems.push({
                         productCode: code,
-                        productShort: item.shortName,
-                        productFull: item.fullName,
+                        productShort: item.shortName || '',
+                        productFull: item.fullName || '',
                         quantity: orderQty
                     });
                 }
             }
 
-            // 更新备料计划
             for (const [code, qty] of Object.entries(planMap)) {
                 if (qty === 0) {
                     const existing = plans.find(p => p.product_code === code);
@@ -1020,7 +1013,7 @@
                 id: 'FCAST-' + new Date().toISOString().slice(0, 10) + '-' + Date.now().toString().slice(-6),
                 supplier: supplier,
                 customer: customer,
-                items: valid.map(i => ({ productCode: i.code, productShort: i.shortName, productFull: i.fullName,
+                items: valid.map(i => ({ productCode: i.code, productShort: i.shortName || '', productFull: i.fullName || '',
                     quantity: i.quantity })),
                 delivery_date: deliveryDate,
                 note: (note || '') + ' [预测订单]',
@@ -1122,7 +1115,6 @@
             let allOrders = await getOrders();
             let allProducts = await getProducts();
 
-            // 排除预测订单
             const actualOrders = allOrders.filter(o => !o.note?.includes('[预测订单]'));
             const orders = actualOrders.filter(o =>
                 isSupplier ? o.supplier === user.company : o.customer === user.company
@@ -1217,11 +1209,14 @@
                         });
                     });
                 } else {
-                    // 客户下单
+                    // 客户下单（手动 + 上传）
                     html = `
                         <div>
                             <h1 class="page-title">下单采购</h1>
-                            <p class="page-subtitle">选择产品输入数量，统一交期（≥28天）</p>
+                            <p class="page-subtitle">选择产品输入数量，或上传Excel批量下单</p>
+                            <div style="display:flex;gap:10px;margin-bottom:16px;">
+                                <button class="btn btn-primary" id="uploadOrderBtn">📤 上传订单</button>
+                            </div>
                             ${products.length === 0 ? '<div class="empty-state">暂无产品</div>' : `
                                 <form id="orderForm">
                                     <div class="order-table-wrap">
@@ -1261,10 +1256,12 @@
                             submitOrder(products);
                         });
                     }
+                    document.getElementById('uploadOrderBtn')?.addEventListener('click', function() {
+                        openUploadOrderModal(products);
+                    });
                 }
                 return;
             } else if (currentNav === 'stockplans') {
-                // 备料计划
                 let targetSupplier;
                 if (isSupplier) {
                     targetSupplier = user.company;
@@ -1351,7 +1348,171 @@
         }
 
         // ============================================================
-        // 订单管理表格渲染（完整实现，确保数量显示正确）
+        // 客户上传订单模态框（核心解析已修改）
+        // ============================================================
+        function openUploadOrderModal(products) {
+            modalContainer.innerHTML = '';
+            const modalHtml = `
+                <div class="modal-overlay" id="uploadOrderOverlay">
+                    <div class="modal" style="max-width:750px;">
+                        <h2>上传订单</h2>
+                        <p class="modal-sub">上传Excel文件，按顺序：客户编码，客户名称，供应商编码，供应商名称，数量。系统将根据供应商编码匹配产品。</p>
+                        <div class="upload-area" id="uploadArea">
+                            <div class="upload-text">点击选择 Excel 文件</div>
+                            <input type="file" id="orderFileInput" accept=".xlsx,.xls" />
+                        </div>
+                        <div id="previewArea" style="display:none;margin-top:16px;">
+                            <h4 style="margin-bottom:8px;">解析明细</h4>
+                            <div style="max-height:300px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;">
+                                <table id="previewTable" style="width:100%;border-collapse:collapse;font-size:0.9rem;">
+                                    <thead style="background:#f8fafc;position:sticky;top:0;">
+                                        <tr><th>物料编码</th><th>产品名称</th><th style="width:80px;">数量</th></tr>
+                                    </thead>
+                                    <tbody id="previewBody"></tbody>
+                                </table>
+                            </div>
+                            <div style="margin-top:14px;">
+                                <div class="form-group">
+                                    <label>交期（≥28天）</label>
+                                    <input type="date" id="uploadDeliveryDate" value="${getMinDeliveryDate()}" min="${getMinDeliveryDate()}" />
+                                </div>
+                                <div class="form-group">
+                                    <label>备注</label>
+                                    <input type="text" id="uploadNote" placeholder="特殊要求" />
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button class="btn btn-outline" id="cancelUploadBtn">取消</button>
+                                <button class="btn btn-primary" id="confirmUploadBtn" disabled>确认提交</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            modalContainer.innerHTML = modalHtml;
+
+            const overlay = document.getElementById('uploadOrderOverlay');
+            const uploadArea = document.getElementById('uploadArea');
+            const fileInput = document.getElementById('orderFileInput');
+            const previewArea = document.getElementById('previewArea');
+            const previewBody = document.getElementById('previewBody');
+            const confirmBtn = document.getElementById('confirmUploadBtn');
+            const cancelBtn = document.getElementById('cancelUploadBtn');
+
+            let parsedItems = [];
+
+            uploadArea.addEventListener('click', () => fileInput.click());
+
+            // ================= 核心解析逻辑（已按新格式修改） =================
+            fileInput.addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = function(ev) {
+                    try {
+                        const data = new Uint8Array(ev.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                        const json = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+                        let rows = [];
+                        let start = 0;
+                        // 检测表头（如果第一行包含“编码”、“名称”、“数量”等关键字则跳过）
+                        if (json.length > 0 && json[0].some(c => /编码|名称|数量|型号|code|name|qty|数量/i.test(String(c)))) {
+                            start = 1;
+                        }
+                        // 遍历行，每行至少5列，列顺序：客户编码，客户名称，供应商编码，供应商名称，数量
+                        for (let i = start; i < json.length; i++) {
+                            const row = json[i];
+                            if (!row || row.length < 5) continue;
+                            const customerCode = String(row[0] || '').trim();          // 第一列：客户产品编码
+                            const customerName = String(row[1] || '').trim();          // 第二列：客户产品名称
+                            const supplierCode = String(row[2] || '').trim();          // 第三列：供应商产品编码（优先匹配）
+                            const supplierName = String(row[3] || '').trim();          // 第四列：供应商物料名称
+                            const qty = parseInt(row[4]);                               // 第五列：数量
+                            if (!qty || qty <= 0) continue;
+                            // 使用供应商编码匹配，如果没有供应商编码则尝试用客户编码（但匹配可能失败，提示）
+                            let matchCode = supplierCode || customerCode;
+                            if (!matchCode) continue;
+                            rows.push({ code: matchCode, qty });
+                        }
+                        if (rows.length === 0) {
+                            alert('未解析到有效数据，请确保格式：客户编码，客户名称，供应商编码，供应商名称，数量');
+                            return;
+                        }
+                        // 匹配产品
+                        parsedItems = rows.map(r => {
+                            const prod = products.find(p => p.code === r.code);
+                            return {
+                                code: r.code,
+                                shortName: prod ? prod.short_name : '',
+                                fullName: prod ? prod.full_name : '',
+                                quantity: r.qty
+                            };
+                        });
+                        const unmatched = parsedItems.filter(p => !p.fullName);
+                        if (unmatched.length > 0) {
+                            alert(`以下编码未匹配到产品：${unmatched.map(p=>p.code).join(', ')}，将仍显示编码，请确认`);
+                        }
+                        previewBody.innerHTML = parsedItems.map(item => `
+                            <tr>
+                                <td>${item.code}</td>
+                                <td>${item.fullName || item.shortName || '（未匹配）'}</td>
+                                <td>${item.quantity}</td>
+                            </tr>
+                        `).join('');
+                        previewArea.style.display = 'block';
+                        confirmBtn.disabled = false;
+                        fileInput.value = '';
+                    } catch (err) {
+                        alert('解析失败：' + err.message);
+                    }
+                };
+                reader.readAsArrayBuffer(file);
+            });
+
+            cancelBtn.addEventListener('click', () => modalContainer.innerHTML = '');
+
+            confirmBtn.addEventListener('click', async function() {
+                if (parsedItems.length === 0) {
+                    alert('无有效产品，请重新上传');
+                    return;
+                }
+                const delivery = document.getElementById('uploadDeliveryDate').value;
+                if (!delivery) { alert('请选择交期'); return; }
+                const diff = Math.ceil((new Date(delivery) - new Date()) / (1000 * 60 * 60 * 24));
+                if (diff < 28) { alert('交期需≥28天'); return; }
+                const note = document.getElementById('uploadNote').value.trim();
+                const orderItems = parsedItems.map(p => ({
+                    code: p.code,
+                    shortName: p.shortName,
+                    fullName: p.fullName,
+                    quantity: p.quantity
+                }));
+                try {
+                    const supplier = products[0]?.supplier || '';
+                    const customer = currentUser.company;
+                    const generated = await addOrder(orderItems, delivery, note, customer, supplier);
+                    if (generated && generated.length > 0) {
+                        alert(`已生成 ${generated.length} 个订单（含备料匹配）`);
+                        modalContainer.innerHTML = '';
+                        currentNav = 'orders';
+                        await renderSidebar(currentUser);
+                        await renderMainContent(currentUser);
+                    } else {
+                        alert('订单生成失败');
+                    }
+                } catch (err) {
+                    alert('提交失败: ' + err.message);
+                }
+            });
+
+            overlay.addEventListener('click', function(e) {
+                if (e.target === this) modalContainer.innerHTML = '';
+            });
+        }
+
+        // ============================================================
+        // 订单管理表格（完整）
         // ============================================================
         function renderOrderTable(orders, isSupplier) {
             let html = `
@@ -1367,17 +1528,10 @@
                             <table>
                                 <thead><tr>
                                     <th>订单号</th><th>${isSupplier ? '客户' : '供应商'}</th>
-                                    <th>产品项数</th>
-                                    <th>总数量</th>
-                                    <th>交期</th>
-                                    <th>状态</th>
-                                    <th>反馈</th>
-                                    <th>日期</th>
-                                    <th>操作</th>
+                                    <th>产品项数</th><th>总数量</th><th>交期</th><th>状态</th><th>反馈</th><th>日期</th><th>操作</th>
                                 </tr></thead>
                                 <tbody>
                                 ${orders.map(o => {
-                                    // 安全计算总数量
                                     let total = 0;
                                     if (o.items && Array.isArray(o.items)) {
                                         total = o.items.reduce((s, item) => s + (item.quantity || 0), 0);
@@ -1413,34 +1567,26 @@
             `;
             mainContent.innerHTML = html;
 
-            // 导出
             const exportBtn = document.getElementById('exportOrdersBtn');
             if (exportBtn) exportBtn.addEventListener('click', () => exportOrders(orders));
 
-            // 查看明细
             document.querySelectorAll('.view-detail-btn').forEach(btn => {
                 btn.addEventListener('click', function() {
                     const order = orders.find(o => o.id === this.dataset.orderid);
                     if (order) showOrderDetail(order);
                 });
             });
-
-            // 同意/拒绝
             document.querySelectorAll('.respond-btn').forEach(btn => {
                 btn.addEventListener('click', function() {
                     openResponseModal(this.dataset.orderid, this.dataset.action);
                 });
             });
-
-            // 编辑（客户）
             document.querySelectorAll('.edit-order-btn').forEach(btn => {
                 btn.addEventListener('click', function() {
                     const order = orders.find(o => o.id === this.dataset.orderid);
                     if (order) openEditOrderModal(order);
                 });
             });
-
-            // 删除订单（供应商）
             document.querySelectorAll('.delete-order-btn').forEach(btn => {
                 btn.addEventListener('click', async function() {
                     const orderId = this.dataset.orderid;
@@ -1462,7 +1608,7 @@
         }
 
         // ============================================================
-        // 导出、上传、提交等功能
+        // 导出、手动提交等功能
         // ============================================================
         async function exportOrders(orders) {
             if (!orders || orders.length === 0) { alert('无订单可导出'); return; }
@@ -1494,6 +1640,7 @@
         }
 
         async function handleFileUpload(e) {
+            // 供应商产品上传（不变）
             const file = e.target.files[0];
             if (!file) return;
             const reader = new FileReader();
@@ -1725,14 +1872,15 @@
             dashboardPage.classList.remove('hidden');
             currentNav = 'overview';
             await renderDashboard(user);
+            passwordInput.value = '';
         }
 
         function handleLogout() {
             currentUser = null;
             dashboardPage.classList.add('hidden');
             loginPage.classList.remove('hidden');
-            usernameInput.value = 'supplier1';
-            passwordInput.value = '123456';
+            usernameInput.value = '';
+            passwordInput.value = '';
             loginError.textContent = '';
             modalContainer.innerHTML = '';
         }
@@ -1768,9 +1916,9 @@
         // ============================================================
         loginPage.classList.remove('hidden');
         dashboardPage.classList.add('hidden');
-        usernameInput.value = 'supplier1';
-        passwordInput.value = '123456';
-        console.log('系统已启动（订单数量显示已修复）');
+        usernameInput.value = '';
+        passwordInput.value = '';
+        console.log('系统已启动（上传订单格式已更新）');
     </script>
 </body>
 </html>
